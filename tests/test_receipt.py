@@ -28,8 +28,12 @@ class TestReceipt(Workspace):
         normal=self.case['normal']
         one=self.desk.lookup(normal,self.reader)
         mixed=self.desk.lookup_many({'queries':[{**normal,'query':'unexpectedword '*12,'request':'not-in-domain'},normal]},self.reader)
-        self.assertEqual(mixed['decisions'][1],one)
         self.assertEqual(mixed['decisions'][0]['rows'],[])
+        batched = {key:value for key,value in mixed['decisions'][1].items() if key != 'batch_allocation'}
+        self.assertEqual(batched,one)
+        self.assertNotIn('batch_allocation',one)
+        self.assertEqual(mixed['decisions'][1]['batch_allocation']['granted_drawers'],
+                         mixed['decisions'][1]['batch_allocation']['considered_drawers'])
 
     def test_revision_invalidates_every_stage_and_returns_from_new_process(self):
         # TRAP-54: an index built under the old dictionary cannot leak through a publish.
@@ -103,15 +107,37 @@ class TestReceipt(Workspace):
         self.assertEqual(demo['rollback']['edition'],3)
         self.assertEqual(self.desk.inspect()['edition'],0)
 
-    def test_invalid_batch_is_atomic(self):
+    def test_batch_isolates_a_faulty_ticket_without_cross_talk(self):
+        # 错单不串扰：同批一张单请求键冲突，只隔离该单，其余单照常出回执并落库。
         self.install_catalog()
         self.install_observations()
         item=self.case['normal']
-        with self.assertRaisesRegex(Problem,'REQUEST_ID_CONFLICT'):
-            self.desk.lookup_many({'queries':[item,{**item,'query':'other-query'}]},self.reader)
+        self.desk.lookup(item,self.reader)
+        good={**item,'request':'neighbor-ticket','query':item['query']}
+        reply=self.desk.lookup_many({'queries':[good,{**item,'query':'other-query'}]},self.reader)
+        self.assertEqual(reply['decisions'][1]['error'],'REQUEST_ID_CONFLICT')
+        self.assertEqual(reply['decisions'][1]['position'],1)
+        self.assertEqual(reply['decisions'][0]['status'],'matched')
         owner=':'.join((self.reader.market,self.reader.role,self.reader.name))
         with self.desk.store.transaction() as conn:
-            self.assertIsNone(stored(conn,owner,item['request']))
+            self.assertIsNotNone(stored(conn,owner,item['request']))
+            self.assertIsNotNone(stored(conn,owner,'neighbor-ticket'))
+
+    def test_single_request_conflict_still_raises(self):
+        # 单条入口维持严格语义，不做隔离。
+        self.install_catalog()
+        self.install_observations()
+        item=self.case['normal']
+        self.desk.lookup(item,self.reader)
+        with self.assertRaisesRegex(Problem,'REQUEST_ID_CONFLICT'):
+            self.desk.lookup({**item,'query':'another-word'},self.reader)
+
+    def test_duplicate_request_id_within_a_batch_is_flagged_per_ticket(self):
+        self.install_catalog()
+        self.install_observations()
+        item=self.case['normal']
+        reply=self.desk.lookup_many({'queries':[item,item]},self.reader)
+        self.assertEqual({entry['error'] for entry in reply['decisions']},{'DUPLICATE_REQUEST_IN_BATCH'})
 
     def test_persisted_receipts_feed_the_domain_operating_report(self):
         self.install_catalog()

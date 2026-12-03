@@ -31,8 +31,8 @@ def guard(connection, owner, request, message):
     return {'result':decode(stored['response'])},identity
 
 
-def issue(connection, original, owner, stamp, frame, terms, retrieval, policy):
-    new_receipt = render(frame,terms,retrieval,policy)
+def issue(connection, original, owner, stamp, frame, terms, retrieval, policy, allocation=None):
+    new_receipt = render(frame,terms,retrieval,policy,allocation)
     itemized = new_receipt.summary()
     payload = stable(itemized)
     if original and payload == stable(original['result']):

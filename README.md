@@ -22,6 +22,8 @@ PYTHONPATH=src python3 -m typecase status
 
 `bootstrap` 把随附数据写入空台账。`locate-matrix --input 文件` 读取一条 JSON 查询，`import`、`publish`、`rollback`、`signal` 接受同样的输入方式。`--input -` 从标准输入读取。请求结构见 [接口与数据说明](docs/SPEC.md)。
 
+批量入口 `POST /api/locate-matrix/batch` 一次最多 24 条借用单：每单独立检索裁决后做整批抽屉协调，候选少的紧单优先占孤模，时段重叠的单不重复派同一抽屉，落选候选记为 `BATCH_DRAWER_CONTENDED`，清单见每单回执的 `batch_allocation`；批内错单按位置隔离，不串扰其他单。
+
 ## 启动服务
 
 ```bash

@@ -77,7 +77,8 @@ def drawer_disposition(requirements, confirmed, excluded):
         'required_orientation': requirements.orientation,
         'historical_last_year': requirements.before_year,
     }
-    effects = {reason:0 for reason in ('DRAWER_RESERVED', 'LOAN_OUTSIDE_CATALOG_WINDOW')}
+    effects = {reason:0 for reason in ('DRAWER_RESERVED', 'LOAN_OUTSIDE_CATALOG_WINDOW',
+                                       'BATCH_DRAWER_CONTENDED')}
     measurements = {}
     for decision in confirmed:
         part = decision.details.get('height_delta_mm')
